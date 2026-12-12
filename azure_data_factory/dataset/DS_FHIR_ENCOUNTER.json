@@ -1,0 +1,24 @@
+{
+	"name": "DS_FHIR_ENCOUNTER",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_FHIR_REST",
+			"type": "LinkedServiceReference"
+		},
+		"parameters": {
+			"pWatermark": {
+				"type": "string"
+			}
+		},
+		"annotations": [],
+		"type": "RestResource",
+		"typeProperties": {
+			"relativeUrl": {
+				"value": "@if(\n    empty(dataset().pWatermark),\n    'Encounter?_count=10',\n    concat(\n        'Encounter?_count=10&_lastUpdated=ge',\n        uriComponent(dataset().pWatermark)\n    )\n)",
+				"type": "Expression"
+			}
+		},
+		"schema": []
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

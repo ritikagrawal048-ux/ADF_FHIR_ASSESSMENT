@@ -1,0 +1,27 @@
+{
+	"name": "DS_FHIR_PATIENT",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_FHIR_REST",
+			"type": "LinkedServiceReference"
+		},
+		"parameters": {
+			"pResourceName": {
+				"type": "string"
+			},
+			"pWatermark": {
+				"type": "string"
+			}
+		},
+		"annotations": [],
+		"type": "RestResource",
+		"typeProperties": {
+			"relativeUrl": {
+				"value": "@if(\n    empty(dataset().pWatermark),\n    concat(dataset().pResourceName,'?_count=10'),\n    concat(dataset().pResourceName,'?_count=10&_lastUpdated=ge',dataset().pWatermark)\n)",
+				"type": "Expression"
+			}
+		},
+		"schema": []
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

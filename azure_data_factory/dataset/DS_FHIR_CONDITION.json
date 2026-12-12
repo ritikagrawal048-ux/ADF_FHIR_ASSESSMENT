@@ -1,0 +1,16 @@
+{
+	"name": "DS_FHIR_CONDITION",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_FHIR_REST",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "RestResource",
+		"typeProperties": {
+			"relativeUrl": "Condition?_count=10"
+		},
+		"schema": []
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

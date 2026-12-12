@@ -1,0 +1,49 @@
+{
+	"name": "DS_SQL_PATIENT_BUNDLE",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_AZURE_SQL_FHIR",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "AzureSqlTable",
+		"schema": [
+			{
+				"name": "PatientId",
+				"type": "varchar"
+			},
+			{
+				"name": "VersionId",
+				"type": "varchar"
+			},
+			{
+				"name": "SourceLastUpdated",
+				"type": "datetimeoffset",
+				"scale": 7
+			},
+			{
+				"name": "RawJson",
+				"type": "nvarchar"
+			},
+			{
+				"name": "IngestedAt",
+				"type": "datetime2",
+				"scale": 7
+			},
+			{
+				"name": "RunId",
+				"type": "varchar"
+			},
+			{
+				"name": "PatientStageId",
+				"type": "bigint",
+				"precision": 19
+			}
+		],
+		"typeProperties": {
+			"schema": "stg",
+			"table": "PatientBundle"
+		}
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

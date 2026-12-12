@@ -1,0 +1,17 @@
+{
+	"name": "DS_SQL_CONDITION_BUNDLE",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_AZURE_SQL_FHIR",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "AzureSqlTable",
+		"schema": [],
+		"typeProperties": {
+			"schema": "stg",
+			"table": "ConditionBundle"
+		}
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

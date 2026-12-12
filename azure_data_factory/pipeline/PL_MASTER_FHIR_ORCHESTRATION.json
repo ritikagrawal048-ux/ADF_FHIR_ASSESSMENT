@@ -1,0 +1,810 @@
+{
+	"name": "PL_MASTER_FHIR_ORCHESTRATION",
+	"properties": {
+		"activities": [
+			{
+				"name": "EXEC_PATIENT_INGEST",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LOOKUP_PATIENT_WATERMARK",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PL_INGEST_GENERIC",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"pResourceName": "Patient",
+						"pWatermark": {
+							"value": "@activity('LOOKUP_PATIENT_WATERMARK').output.firstRow.LastSuccessfulWatermark",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "EXEC_ENCOUNTER_INGEST",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LOOKUP_ENCOUNTER_WATERMARK",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PL_INGEST_GENERIC",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"pResourceName": "Encounter",
+						"pWatermark": {
+							"value": "@activity('LOOKUP_ENCOUNTER_WATERMARK').output.firstRow.LastSuccessfulWatermark",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "EXEC_OBSERVATION_INGEST",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LOOKUP_OBSERVATION_WATERMARK",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PL_INGEST_GENERIC",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"pResourceName": "Observation",
+						"pWatermark": {
+							"value": "@activity('LOOKUP_OBSERVATION_WATERMARK').output.firstRow.LastSuccessfulWatermark",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "EXEC_CONDITION_INGEST",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LOOKUP_CONDITION_WATERMARK",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PL_INGEST_GENERIC",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"pResourceName": "Condition",
+						"pWatermark": {
+							"value": "@activity('LOOKUP_CONDITION_WATERMARK').output.firstRow.LastSuccessfulWatermark",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "EXEC_PATIENT_STAGING",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "EXEC_PATIENT_INGEST",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PL_LOAD_PATIENT_STAGING",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"pFileName": {
+							"value": "@if(\n    empty(activity('LOOKUP_PATIENT_WATERMARK').output.firstRow.LastSuccessfulWatermark),\n    'patient_raw.json',\n    concat(\n        'patient_incremental_',\n        activity('EXEC_PATIENT_INGEST').output.pipelineRunId,\n        '.json'\n    )\n)",
+							"type": "Expression"
+						},
+						"pRunId": {
+							"value": "@activity('EXEC_PATIENT_INGEST').output.pipelineRunId",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "EXEC_ENCOUNTER_STAGING",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "EXEC_ENCOUNTER_INGEST",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PL_LOAD_ENCOUNTER_STAGING",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"pFileName": {
+							"value": "@if(\n    empty(activity('LOOKUP_ENCOUNTER_WATERMARK').output.firstRow.LastSuccessfulWatermark),\n    'encounter_raw.json',\n    concat(\n        'encounter_incremental_',\n        activity('EXEC_ENCOUNTER_INGEST').output.pipelineRunId,\n        '.json'\n    )\n)",
+							"type": "Expression"
+						},
+						"pRunId": {
+							"value": "@activity('EXEC_ENCOUNTER_INGEST').output.pipelineRunId",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "EXEC_OBSERVATION_STAGING",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "EXEC_OBSERVATION_INGEST",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PL_LOAD_OBSERVATION_STAGING",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"pFileName": {
+							"value": "@if(\n    empty(activity('LOOKUP_OBSERVATION_WATERMARK').output.firstRow.LastSuccessfulWatermark),\n    'observation_raw.json',\n    concat(\n        'observation_incremental_',\n        activity('EXEC_OBSERVATION_INGEST').output.pipelineRunId,\n        '.json'\n    )\n)",
+							"type": "Expression"
+						},
+						"pRunId": {
+							"value": "@activity('EXEC_OBSERVATION_INGEST').output.pipelineRunId",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "EXEC_CONDITION_STAGING",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "EXEC_CONDITION_INGEST",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PL_LOAD_CONDITION_STAGING",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"pFileName": {
+							"value": "@if(\n    empty(activity('LOOKUP_CONDITION_WATERMARK').output.firstRow.LastSuccessfulWatermark),\n    'condition_raw.json',\n    concat(\n        'condition_incremental_',\n        activity('EXEC_CONDITION_INGEST').output.pipelineRunId,\n        '.json'\n    )\n)",
+							"type": "Expression"
+						},
+						"pRunId": {
+							"value": "@activity('EXEC_CONDITION_INGEST').output.pipelineRunId",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "SP_PATIENT_STAGING_LOAD",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "EXEC_PATIENT_STAGING",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[stg].[usp_LoadPatientFromBundle]",
+					"storedProcedureParameters": {
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_PATIENT_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "SP_PATIENT_SILVER_LOAD",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "SP_PATIENT_STAGING_LOAD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[silver].[usp_LoadPatient]",
+					"storedProcedureParameters": {
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_PATIENT_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "SP_ENCOUNTER_STAGING_LOAD",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "EXEC_ENCOUNTER_STAGING",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[stg].[usp_LoadEncounterFromBundle]",
+					"storedProcedureParameters": {
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_ENCOUNTER_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "SP_ENCOUNTER_SILVER_LOAD",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "SP_ENCOUNTER_STAGING_LOAD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[silver].[usp_LoadEncounter]",
+					"storedProcedureParameters": {
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_ENCOUNTER_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "SP_OBSERVATION_STAGING_LOAD",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "EXEC_OBSERVATION_STAGING",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[stg].[usp_LoadObservationFromBundle]",
+					"storedProcedureParameters": {
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_OBSERVATION_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "SP_OBSERVATION_SILVER_LOAD",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "SP_OBSERVATION_STAGING_LOAD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[silver].[usp_LoadObservation]",
+					"storedProcedureParameters": {
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_OBSERVATION_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "SP_CONDITION_STAGING_LOAD",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "EXEC_CONDITION_STAGING",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[stg].[usp_LoadConditionFromBundle]",
+					"storedProcedureParameters": {
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_CONDITION_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "SP_CONDITION_SILVER_LOAD",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "SP_CONDITION_STAGING_LOAD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[silver].[usp_LoadCondition]",
+					"storedProcedureParameters": {
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_CONDITION_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "LOOKUP_PATIENT_WATERMARK",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "SELECT LastSuccessfulWatermark\nFROM ctl.IngestionWatermark\nWHERE ResourceName = 'Patient';",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "DS_AZURE_SQL_FHIR",
+						"type": "DatasetReference"
+					}
+				}
+			},
+			{
+				"name": "LOOKUP_ENCOUNTER_WATERMARK",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "SELECT LastSuccessfulWatermark\nFROM ctl.IngestionWatermark\nWHERE ResourceName = 'Encounter';",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "DS_AZURE_SQL_FHIR",
+						"type": "DatasetReference"
+					}
+				}
+			},
+			{
+				"name": "LOOKUP_OBSERVATION_WATERMARK",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "SELECT LastSuccessfulWatermark\nFROM ctl.IngestionWatermark\nWHERE ResourceName = 'Observation';",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "DS_AZURE_SQL_FHIR",
+						"type": "DatasetReference"
+					}
+				}
+			},
+			{
+				"name": "LOOKUP_CONDITION_WATERMARK",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "SELECT LastSuccessfulWatermark\nFROM ctl.IngestionWatermark\nWHERE ResourceName = 'Condition';",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "DS_AZURE_SQL_FHIR",
+						"type": "DatasetReference"
+					}
+				}
+			},
+			{
+				"name": "SP_UPDATE_PATIENT_WATERMARK",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "SP_PATIENT_SILVER_LOAD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[ctl].[usp_UpdateWatermark]",
+					"storedProcedureParameters": {
+						"ResourceName": {
+							"value": "Patient",
+							"type": "String"
+						},
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_PATIENT_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "SP_UPDATE_ENCOUNTER_WATERMARK",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "SP_ENCOUNTER_SILVER_LOAD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[ctl].[usp_UpdateWatermark]",
+					"storedProcedureParameters": {
+						"ResourceName": {
+							"value": "Encounter",
+							"type": "String"
+						},
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_ENCOUNTER_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "SP_UPDATE_OBSERVATION_WATERMARK",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "SP_OBSERVATION_SILVER_LOAD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[ctl].[usp_UpdateWatermark]",
+					"storedProcedureParameters": {
+						"ResourceName": {
+							"value": "Observation",
+							"type": "String"
+						},
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_OBSERVATION_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "SP_UPDATE_CONDITION_WATERMARK",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "SP_CONDITION_SILVER_LOAD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[ctl].[usp_UpdateWatermark]",
+					"storedProcedureParameters": {
+						"ResourceName": {
+							"value": "Condition",
+							"type": "String"
+						},
+						"RunId": {
+							"value": {
+								"value": "@activity('EXEC_CONDITION_INGEST').output.pipelineRunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"annotations": [],
+		"lastPublishTime": "2026-12-12T16:20:45Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}

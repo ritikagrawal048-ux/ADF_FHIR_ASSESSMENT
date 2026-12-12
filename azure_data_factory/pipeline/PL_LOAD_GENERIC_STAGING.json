@@ -1,0 +1,179 @@
+{
+	"name": "PL_LOAD_GENERIC_STAGING",
+	"properties": {
+		"activities": [
+			{
+				"name": "COPY_FHIR_BUNDLE_TO_SQL",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "JsonSource",
+						"additionalColumns": [
+							{
+								"name": "RunId",
+								"value": {
+									"value": "@pipeline().parameters.pRunId",
+									"type": "Expression"
+								}
+							}
+						],
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "JsonReadSettings"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"writeBehavior": "insert",
+						"sqlWriterUseTableLock": false
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"path": "$"
+								},
+								"sink": {
+									"name": "RawBundleJson",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"path": "$['RunId']"
+								},
+								"sink": {
+									"name": "RunId"
+								}
+							}
+						],
+						"mapComplexValuesToString": true
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "DS_BLOB_FHIR_JSON",
+						"type": "DatasetReference",
+						"parameters": {
+							"pFileName": {
+								"value": "@pipeline().parameters.pFileName",
+								"type": "Expression"
+							},
+							"pResourceName": "@pipeline().parameters.pResourceName"
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DS_SQL_FHIR_BUNDLE_GENERIC",
+						"type": "DatasetReference",
+						"parameters": {
+							"pSchemaName": "stg",
+							"pTableName": "@concat(pipeline().parameters.pResourceName, 'Bundle')"
+						}
+					}
+				]
+			},
+			{
+				"name": "LOOKUP_STAGING_PROCEDURE",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "COPY_FHIR_BUNDLE_TO_SQL",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "@concat(\n    'SELECT StagingProcedureName ',\n    'FROM ctl.ResourceMetadata ',\n    'WHERE ResourceName = ''',\n    pipeline().parameters.pResourceName,\n    ''' AND IsActive = 1;'\n)",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "DS_AZURE_SQL_FHIR",
+						"type": "DatasetReference"
+					}
+				}
+			},
+			{
+				"name": "EXEC_RESOURCE_STAGING_PROCEDURE",
+				"type": "Script",
+				"dependsOn": [
+					{
+						"activity": "LOOKUP_STAGING_PROCEDURE",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": {
+								"value": "@concat(\n    'DECLARE @RunId VARCHAR(100) = ''',\n    pipeline().parameters.pRunId,\n    '''; EXEC ',\n    activity('LOOKUP_STAGING_PROCEDURE').output.firstRow.StagingProcedureName,\n    ' @RunId = @RunId;'\n)",
+								"type": "Expression"
+							}
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			}
+		],
+		"parameters": {
+			"pFileName": {
+				"type": "string"
+			},
+			"pRunId": {
+				"type": "string"
+			},
+			"pResourceName": {
+				"type": "string"
+			}
+		},
+		"annotations": [],
+		"lastPublishTime": "2026-12-12T16:54:43Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}

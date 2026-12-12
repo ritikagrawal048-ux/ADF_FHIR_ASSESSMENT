@@ -1,0 +1,16 @@
+{
+	"name": "DS_FHIR_MISSING_PATIENTS",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_FHIR_REST",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "RestResource",
+		"typeProperties": {
+			"relativeUrl": "Patient?_id=14926,nhanes-112200"
+		},
+		"schema": []
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

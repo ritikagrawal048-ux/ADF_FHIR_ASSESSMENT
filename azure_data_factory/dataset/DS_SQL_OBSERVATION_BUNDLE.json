@@ -1,0 +1,32 @@
+{
+	"name": "DS_SQL_OBSERVATION_BUNDLE",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_AZURE_SQL_FHIR",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "AzureSqlTable",
+		"schema": [
+			{
+				"name": "BundleStageId",
+				"type": "bigint",
+				"precision": 19
+			},
+			{
+				"name": "RawBundleJson",
+				"type": "nvarchar"
+			},
+			{
+				"name": "IngestedAt",
+				"type": "datetime2",
+				"scale": 7
+			}
+		],
+		"typeProperties": {
+			"schema": "stg",
+			"table": "ObservationBundle"
+		}
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

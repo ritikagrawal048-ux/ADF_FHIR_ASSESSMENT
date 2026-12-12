@@ -1,0 +1,321 @@
+{
+	"name": "PL_MASTER_FHIR_ORCHESTRATION_VESRION2",
+	"properties": {
+		"activities": [
+			{
+				"name": "LOOKUP_ACTIVE_RESOURCES",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "SELECT\n    ResourceName,\n    ExecutionOrder,\n    BronzeFolder,\n    BaselineFileName,\n    IncrementalFilePrefix,\n    StagingProcedureName,\n    SilverProcedureName\nFROM ctl.ResourceMetadata\nWHERE IsActive = 1\nORDER BY ExecutionOrder;",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "DS_AZURE_SQL_FHIR",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "FEACH_RESOURCE",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LOOKUP_ACTIVE_RESOURCES",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LOOKUP_ACTIVE_RESOURCES').output.value",
+						"type": "Expression"
+					},
+					"isSequential": false,
+					"batchCount": 4,
+					"activities": [
+						{
+							"name": "LOOKUP_RESOURCE_WATERMARK",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "AzureSqlSource",
+									"sqlReaderQuery": {
+										"value": "@concat(\n    'SELECT LastSuccessfulWatermark ',\n    'FROM ctl.IngestionWatermark ',\n    'WHERE ResourceName = ''',\n    item().ResourceName,\n    ''';'\n)",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "DS_AZURE_SQL_FHIR",
+									"type": "DatasetReference"
+								}
+							}
+						},
+						{
+							"name": "EXEC_RESOURCE_INGEST",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "LOOKUP_RESOURCE_WATERMARK",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "PL_INGEST_GENERIC",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"pResourceName": {
+										"value": "@item().ResourceName",
+										"type": "Expression"
+									},
+									"pWatermark": {
+										"value": "@activity('LOOKUP_RESOURCE_WATERMARK').output.firstRow.LastSuccessfulWatermark",
+										"type": "Expression"
+									}
+								}
+							}
+						},
+						{
+							"name": "EXEC_RESOURCE_STAGING",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "EXEC_RESOURCE_INGEST",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "PL_LOAD_GENERIC_STAGING",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"pFileName": {
+										"value": "@if(\n    empty(activity('LOOKUP_RESOURCE_WATERMARK').output.firstRow.LastSuccessfulWatermark),\n    item().BaselineFileName,\n    concat(\n        item().IncrementalFilePrefix,\n        activity('EXEC_RESOURCE_INGEST').output.pipelineRunId,\n        '.json'\n    )\n)",
+										"type": "Expression"
+									},
+									"pRunId": {
+										"value": "@activity('EXEC_RESOURCE_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"pResourceName": {
+										"value": "@item().ResourceName",
+										"type": "Expression"
+									}
+								}
+							}
+						},
+						{
+							"name": "LOOKUP_SILVER_PROCEDURE",
+							"type": "Lookup",
+							"dependsOn": [
+								{
+									"activity": "EXEC_RESOURCE_STAGING",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "AzureSqlSource",
+									"sqlReaderQuery": {
+										"value": "@concat(\n    'SELECT SilverProcedureName ',\n    'FROM ctl.ResourceMetadata ',\n    'WHERE ResourceName = ''',\n    item().ResourceName,\n    ''' AND IsActive = 1;'\n)",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "DS_AZURE_SQL_FHIR",
+									"type": "DatasetReference"
+								}
+							}
+						},
+						{
+							"name": "EXEC_RESOURCE_SILVER_PROCEDURE",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "LOOKUP_SILVER_PROCEDURE",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "LS_AZURE_SQL_FHIR",
+								"type": "LinkedServiceReference"
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": {
+											"value": "@concat(\n    'DECLARE @RunId VARCHAR(100) = ''',\n    activity('EXEC_RESOURCE_INGEST').output.pipelineRunId,\n    '''; EXEC ',\n    activity('LOOKUP_SILVER_PROCEDURE').output.firstRow.SilverProcedureName,\n    ' @RunId = @RunId;'\n)",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						},
+						{
+							"name": "SP_UPDATE_RESOURCE_WATERMARK",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "EXEC_RESOURCE_SILVER_PROCEDURE",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[ctl].[usp_UpdateWatermark]",
+								"storedProcedureParameters": {
+									"ResourceName": {
+										"value": {
+											"value": "@item().ResourceName",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"RunId": {
+										"value": {
+											"value": "@activity('EXEC_RESOURCE_INGEST').output.pipelineRunId",
+											"type": "Expression"
+										},
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_AZURE_SQL_FHIR",
+								"type": "LinkedServiceReference"
+							}
+						},
+						{
+							"name": "FHIR_RESOURCE_PROCESSING_FAILED",
+							"type": "Fail",
+							"dependsOn": [
+								{
+									"activity": "LOOKUP_RESOURCE_WATERMARK",
+									"dependencyConditions": [
+										"Failed"
+									]
+								},
+								{
+									"activity": "EXEC_RESOURCE_INGEST",
+									"dependencyConditions": [
+										"Failed"
+									]
+								},
+								{
+									"activity": "EXEC_RESOURCE_STAGING",
+									"dependencyConditions": [
+										"Failed"
+									]
+								},
+								{
+									"activity": "LOOKUP_SILVER_PROCEDURE",
+									"dependencyConditions": [
+										"Failed"
+									]
+								},
+								{
+									"activity": "EXEC_RESOURCE_SILVER_PROCEDURE",
+									"dependencyConditions": [
+										"Failed"
+									]
+								},
+								{
+									"activity": "SP_UPDATE_RESOURCE_WATERMARK",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"message": {
+									"value": "@concat(\n    'FHIR processing failed for resource: ',\n    item().ResourceName,\n    '. Check the failed activity and ADF monitoring output.'\n)",
+									"type": "Expression"
+								},
+								"errorCode": "FHIR_RESOURCE_PROCESSING_FAILED"
+							}
+						}
+					]
+				}
+			}
+		],
+		"annotations": [],
+		"lastPublishTime": "2026-12-12T16:54:44Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}

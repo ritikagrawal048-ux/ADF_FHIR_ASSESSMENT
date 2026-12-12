@@ -1,0 +1,16 @@
+{
+	"name": "adf-fhir-assessment-3",
+	"properties": {
+		"trustModeClaimForMi": {
+			"value": "Disabled",
+			"editable": true,
+			"isExplicitlySet": false
+		}
+	},
+	"location": "centralindia",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "9016e184-4d08-4b43-aedb-a57467609bb1",
+		"tenantId": "a022befc-005d-42f6-b597-b126eb55b678"
+	}
+}
