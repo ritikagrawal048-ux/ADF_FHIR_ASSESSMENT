@@ -1,0 +1,33 @@
+{
+	"$schema": "https://schema.management.azure.com/schemas/2015-01-01/deploymentParameters.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"value": "adf-fhir-assessment-3"
+		},
+		"LS_AZURE_SQL_FHIR_password": {
+			"value": ""
+		},
+		"LS_ADLS_FHIR_properties_typeProperties_url": {
+			"value": "https://stfhir482619.dfs.core.windows.net/"
+		},
+		"LS_AZURE_SQL_FHIR_properties_typeProperties_server": {
+			"value": "sql-fhir-assessment12343.database.windows.net"
+		},
+		"LS_AZURE_SQL_FHIR_properties_typeProperties_database": {
+			"value": "sqldb_fhir_assessment"
+		},
+		"LS_AZURE_SQL_FHIR_properties_typeProperties_userName": {
+			"value": "lovi"
+		},
+		"LS_FHIR_REST_properties_typeProperties_url": {
+			"value": "https://hapi.fhir.org/baseR4"
+		},
+		"containerUri": {
+			"value": ""
+		},
+		"containerSasToken": {
+			"value": ""
+		}
+	}
+}

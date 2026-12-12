@@ -1,0 +1,2528 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "adf-fhir-assessment-3"
+		},
+		"LS_AZURE_SQL_FHIR_password": {
+			"type": "secureString",
+			"metadata": "Secure string for 'password' of 'LS_AZURE_SQL_FHIR'"
+		},
+		"LS_ADLS_FHIR_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://stfhir482619.dfs.core.windows.net/"
+		},
+		"LS_AZURE_SQL_FHIR_properties_typeProperties_server": {
+			"type": "string",
+			"defaultValue": "sql-fhir-assessment12343.database.windows.net"
+		},
+		"LS_AZURE_SQL_FHIR_properties_typeProperties_database": {
+			"type": "string",
+			"defaultValue": "sqldb_fhir_assessment"
+		},
+		"LS_AZURE_SQL_FHIR_properties_typeProperties_userName": {
+			"type": "string",
+			"defaultValue": "lovi"
+		},
+		"LS_FHIR_REST_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://hapi.fhir.org/baseR4"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_INGEST_GENERIC')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "COPY_FHIR_TO_ADLS",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "RestSource",
+								"httpRequestTimeout": "00:01:40",
+								"requestInterval": "00.00:00:00.010",
+								"requestMethod": "GET",
+								"paginationRules": {
+									"AbsoluteUrl": "$.link[?(@.relation=='next')].url",
+									"MaxRequestNumber": "5000"
+								}
+							},
+							"sink": {
+								"type": "JsonSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "JsonWriteSettings"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "DS_FHIR_PATIENT",
+								"type": "DatasetReference",
+								"parameters": {
+									"pResourceName": "@pipeline().parameters.pResourceName",
+									"pWatermark": "@pipeline().parameters.pWatermark"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DS_BLOB_FHIR_JSON",
+								"type": "DatasetReference",
+								"parameters": {
+									"pFileName": {
+										"value": "@if(\n    empty(pipeline().parameters.pWatermark),\n    concat(toLower(pipeline().parameters.pResourceName),'_raw.json'),\n    concat(toLower(pipeline().parameters.pResourceName),'_incremental_',pipeline().RunId,'.json')\n)",
+										"type": "Expression"
+									},
+									"pResourceName": {
+										"value": "@pipeline().parameters.pResourceName",
+										"type": "Expression"
+									}
+								}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"pResourceName": {
+						"type": "string",
+						"defaultValue": "Patient"
+					},
+					"pWatermark": {
+						"type": "string",
+						"defaultValue": "2026-12-11T16:13:53.966Z"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-12T12:12:10Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DS_FHIR_PATIENT')]",
+				"[concat(variables('factoryId'), '/datasets/DS_BLOB_FHIR_JSON')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_INGEST_MISSING_PATIENT')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_Patient_From_FHIR",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "RestSource",
+								"httpRequestTimeout": "00:01:40",
+								"requestInterval": "00.00:00:00.010",
+								"requestMethod": "GET",
+								"paginationRules": {
+									"AbsoluteUrl": "$.link[?(@.relation=='next')].url",
+									"MaxRequestNumber": "100"
+								}
+							},
+							"sink": {
+								"type": "JsonSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "JsonWriteSettings"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "DS_FHIR_MISSING_PATIENTS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DS_BLOB_FHIR_JSON",
+								"type": "DatasetReference",
+								"parameters": {
+									"pFileName": {
+										"value": "@concat(toLower(pipeline().parameters.pResourceName),'missing_raw.json')",
+										"type": "Expression"
+									},
+									"pResourceName": {
+										"value": "@pipeline().parameters.pResourceName",
+										"type": "Expression"
+									}
+								}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"pResourceName": {
+						"type": "string",
+						"defaultValue": "Patient"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-11T16:49:48Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DS_FHIR_MISSING_PATIENTS')]",
+				"[concat(variables('factoryId'), '/datasets/DS_BLOB_FHIR_JSON')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_LOAD_CONDITION_STAGING')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_Condition_Bronze_To_SQL",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"additionalColumns": [
+									{
+										"name": "RunId",
+										"value": {
+											"value": "@pipeline().parameters.pRunId",
+											"type": "Expression"
+										}
+									}
+								],
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$"
+										},
+										"sink": {
+											"name": "RawBundleJson",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['RunId']"
+										},
+										"sink": {
+											"name": "RunId"
+										}
+									}
+								],
+								"mapComplexValuesToString": true
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DS_BLOB_FHIR_JSON",
+								"type": "DatasetReference",
+								"parameters": {
+									"pFileName": {
+										"value": "@pipeline().parameters.pFileName",
+										"type": "Expression"
+									},
+									"pResourceName": "Condition"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DS_SQL_CONDITION_BUNDLE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"pFileName": {
+						"type": "string"
+					},
+					"pRunId": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-12T14:30:23Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DS_BLOB_FHIR_JSON')]",
+				"[concat(variables('factoryId'), '/datasets/DS_SQL_CONDITION_BUNDLE')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_LOAD_ENCOUNTER_STAGING')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_Encounter_Bronze_To_SQL",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"additionalColumns": [
+									{
+										"name": "RunId",
+										"value": {
+											"value": "@pipeline().parameters.pRunId",
+											"type": "Expression"
+										}
+									}
+								],
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$"
+										},
+										"sink": {
+											"name": "RawBundleJson",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['RunId']"
+										},
+										"sink": {
+											"name": "RunId"
+										}
+									}
+								],
+								"mapComplexValuesToString": true
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DS_BLOB_FHIR_JSON",
+								"type": "DatasetReference",
+								"parameters": {
+									"pFileName": {
+										"value": "@pipeline().parameters.pFileName",
+										"type": "Expression"
+									},
+									"pResourceName": "Encounter"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DS_SQL_ENCOUNTER_BUNDLE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"pFileName": {
+						"type": "string"
+					},
+					"pRunId": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-12T14:30:23Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DS_BLOB_FHIR_JSON')]",
+				"[concat(variables('factoryId'), '/datasets/DS_SQL_ENCOUNTER_BUNDLE')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_LOAD_GENERIC_STAGING')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "COPY_FHIR_BUNDLE_TO_SQL",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"additionalColumns": [
+									{
+										"name": "RunId",
+										"value": {
+											"value": "@pipeline().parameters.pRunId",
+											"type": "Expression"
+										}
+									}
+								],
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$"
+										},
+										"sink": {
+											"name": "RawBundleJson",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['RunId']"
+										},
+										"sink": {
+											"name": "RunId"
+										}
+									}
+								],
+								"mapComplexValuesToString": true
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DS_BLOB_FHIR_JSON",
+								"type": "DatasetReference",
+								"parameters": {
+									"pFileName": {
+										"value": "@pipeline().parameters.pFileName",
+										"type": "Expression"
+									},
+									"pResourceName": "@pipeline().parameters.pResourceName"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DS_SQL_FHIR_BUNDLE_GENERIC",
+								"type": "DatasetReference",
+								"parameters": {
+									"pSchemaName": "stg",
+									"pTableName": "@concat(pipeline().parameters.pResourceName, 'Bundle')"
+								}
+							}
+						]
+					},
+					{
+						"name": "LOOKUP_STAGING_PROCEDURE",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "COPY_FHIR_BUNDLE_TO_SQL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "@concat(\n    'SELECT StagingProcedureName ',\n    'FROM ctl.ResourceMetadata ',\n    'WHERE ResourceName = ''',\n    pipeline().parameters.pResourceName,\n    ''' AND IsActive = 1;'\n)",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "DS_AZURE_SQL_FHIR",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						}
+					},
+					{
+						"name": "EXEC_RESOURCE_STAGING_PROCEDURE",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "LOOKUP_STAGING_PROCEDURE",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "Query",
+									"text": {
+										"value": "@concat(\n    'DECLARE @RunId VARCHAR(100) = ''',\n    pipeline().parameters.pRunId,\n    '''; EXEC ',\n    activity('LOOKUP_STAGING_PROCEDURE').output.firstRow.StagingProcedureName,\n    ' @RunId = @RunId;'\n)",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"pFileName": {
+						"type": "string"
+					},
+					"pRunId": {
+						"type": "string"
+					},
+					"pResourceName": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-12T16:54:43Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DS_BLOB_FHIR_JSON')]",
+				"[concat(variables('factoryId'), '/datasets/DS_SQL_FHIR_BUNDLE_GENERIC')]",
+				"[concat(variables('factoryId'), '/datasets/DS_AZURE_SQL_FHIR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_AZURE_SQL_FHIR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_LOAD_MISSING_PATIENT_STAGING')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_Missing_Patient_To_SQL",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$"
+										},
+										"sink": {
+											"name": "RawBundleJson",
+											"type": "String"
+										}
+									}
+								],
+								"mapComplexValuesToString": true
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DS_BLOB_FHIR_JSON",
+								"type": "DatasetReference",
+								"parameters": {
+									"pFileName": "patientmissing_raw.json",
+									"pResourceName": "Patient"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DS_SQL_PATIENT_MISSING_BUNDLE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-11T16:49:48Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DS_BLOB_FHIR_JSON')]",
+				"[concat(variables('factoryId'), '/datasets/DS_SQL_PATIENT_MISSING_BUNDLE')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_LOAD_OBSERVATION_STAGING')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_OBSERVATION_Bronze_To_SQL",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"additionalColumns": [
+									{
+										"name": "RunId",
+										"value": {
+											"value": "@pipeline().parameters.pRunId",
+											"type": "Expression"
+										}
+									}
+								],
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$['RunId']"
+										},
+										"sink": {
+											"name": "RunId",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$"
+										},
+										"sink": {
+											"name": "RawBundleJson",
+											"type": "String"
+										}
+									}
+								],
+								"mapComplexValuesToString": true
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DS_BLOB_FHIR_JSON",
+								"type": "DatasetReference",
+								"parameters": {
+									"pFileName": {
+										"value": "@pipeline().parameters.pFileName",
+										"type": "Expression"
+									},
+									"pResourceName": "Observation"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DS_SQL_OBSERVATION_BUNDLE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"pFileName": {
+						"type": "string"
+					},
+					"pRunId": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-12T14:30:23Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DS_BLOB_FHIR_JSON')]",
+				"[concat(variables('factoryId'), '/datasets/DS_SQL_OBSERVATION_BUNDLE')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_LOAD_PATIENT_STAGING')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_Patient_Bronze_To_SQL",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"additionalColumns": [
+									{
+										"name": "RunId",
+										"value": {
+											"value": "@pipeline().parameters.pRunId",
+											"type": "Expression"
+										}
+									}
+								],
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$"
+										},
+										"sink": {
+											"name": "RawBundleJson",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['RunId']"
+										},
+										"sink": {
+											"name": "RunId"
+										}
+									}
+								],
+								"mapComplexValuesToString": true
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DS_BLOB_FHIR_JSON",
+								"type": "DatasetReference",
+								"parameters": {
+									"pFileName": {
+										"value": "@pipeline().parameters.pFileName",
+										"type": "Expression"
+									},
+									"pResourceName": "Patient"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DS_SQL_PATIENT_BUNDLE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"pFileName": {
+						"type": "string"
+					},
+					"pRunId": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-12T14:30:23Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DS_BLOB_FHIR_JSON')]",
+				"[concat(variables('factoryId'), '/datasets/DS_SQL_PATIENT_BUNDLE')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_MASTER_FHIR_ORCHESTRATION')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "EXEC_PATIENT_INGEST",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "LOOKUP_PATIENT_WATERMARK",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PL_INGEST_GENERIC",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pResourceName": "Patient",
+								"pWatermark": {
+									"value": "@activity('LOOKUP_PATIENT_WATERMARK').output.firstRow.LastSuccessfulWatermark",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "EXEC_ENCOUNTER_INGEST",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "LOOKUP_ENCOUNTER_WATERMARK",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PL_INGEST_GENERIC",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pResourceName": "Encounter",
+								"pWatermark": {
+									"value": "@activity('LOOKUP_ENCOUNTER_WATERMARK').output.firstRow.LastSuccessfulWatermark",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "EXEC_OBSERVATION_INGEST",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "LOOKUP_OBSERVATION_WATERMARK",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PL_INGEST_GENERIC",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pResourceName": "Observation",
+								"pWatermark": {
+									"value": "@activity('LOOKUP_OBSERVATION_WATERMARK').output.firstRow.LastSuccessfulWatermark",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "EXEC_CONDITION_INGEST",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "LOOKUP_CONDITION_WATERMARK",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PL_INGEST_GENERIC",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pResourceName": "Condition",
+								"pWatermark": {
+									"value": "@activity('LOOKUP_CONDITION_WATERMARK').output.firstRow.LastSuccessfulWatermark",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "EXEC_PATIENT_STAGING",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "EXEC_PATIENT_INGEST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PL_LOAD_PATIENT_STAGING",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pFileName": {
+									"value": "@if(\n    empty(activity('LOOKUP_PATIENT_WATERMARK').output.firstRow.LastSuccessfulWatermark),\n    'patient_raw.json',\n    concat(\n        'patient_incremental_',\n        activity('EXEC_PATIENT_INGEST').output.pipelineRunId,\n        '.json'\n    )\n)",
+									"type": "Expression"
+								},
+								"pRunId": {
+									"value": "@activity('EXEC_PATIENT_INGEST').output.pipelineRunId",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "EXEC_ENCOUNTER_STAGING",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "EXEC_ENCOUNTER_INGEST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PL_LOAD_ENCOUNTER_STAGING",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pFileName": {
+									"value": "@if(\n    empty(activity('LOOKUP_ENCOUNTER_WATERMARK').output.firstRow.LastSuccessfulWatermark),\n    'encounter_raw.json',\n    concat(\n        'encounter_incremental_',\n        activity('EXEC_ENCOUNTER_INGEST').output.pipelineRunId,\n        '.json'\n    )\n)",
+									"type": "Expression"
+								},
+								"pRunId": {
+									"value": "@activity('EXEC_ENCOUNTER_INGEST').output.pipelineRunId",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "EXEC_OBSERVATION_STAGING",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "EXEC_OBSERVATION_INGEST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PL_LOAD_OBSERVATION_STAGING",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pFileName": {
+									"value": "@if(\n    empty(activity('LOOKUP_OBSERVATION_WATERMARK').output.firstRow.LastSuccessfulWatermark),\n    'observation_raw.json',\n    concat(\n        'observation_incremental_',\n        activity('EXEC_OBSERVATION_INGEST').output.pipelineRunId,\n        '.json'\n    )\n)",
+									"type": "Expression"
+								},
+								"pRunId": {
+									"value": "@activity('EXEC_OBSERVATION_INGEST').output.pipelineRunId",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "EXEC_CONDITION_STAGING",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "EXEC_CONDITION_INGEST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PL_LOAD_CONDITION_STAGING",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pFileName": {
+									"value": "@if(\n    empty(activity('LOOKUP_CONDITION_WATERMARK').output.firstRow.LastSuccessfulWatermark),\n    'condition_raw.json',\n    concat(\n        'condition_incremental_',\n        activity('EXEC_CONDITION_INGEST').output.pipelineRunId,\n        '.json'\n    )\n)",
+									"type": "Expression"
+								},
+								"pRunId": {
+									"value": "@activity('EXEC_CONDITION_INGEST').output.pipelineRunId",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "SP_PATIENT_STAGING_LOAD",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "EXEC_PATIENT_STAGING",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg].[usp_LoadPatientFromBundle]",
+							"storedProcedureParameters": {
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_PATIENT_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP_PATIENT_SILVER_LOAD",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SP_PATIENT_STAGING_LOAD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[silver].[usp_LoadPatient]",
+							"storedProcedureParameters": {
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_PATIENT_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP_ENCOUNTER_STAGING_LOAD",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "EXEC_ENCOUNTER_STAGING",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg].[usp_LoadEncounterFromBundle]",
+							"storedProcedureParameters": {
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_ENCOUNTER_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP_ENCOUNTER_SILVER_LOAD",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SP_ENCOUNTER_STAGING_LOAD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[silver].[usp_LoadEncounter]",
+							"storedProcedureParameters": {
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_ENCOUNTER_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP_OBSERVATION_STAGING_LOAD",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "EXEC_OBSERVATION_STAGING",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg].[usp_LoadObservationFromBundle]",
+							"storedProcedureParameters": {
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_OBSERVATION_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP_OBSERVATION_SILVER_LOAD",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SP_OBSERVATION_STAGING_LOAD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[silver].[usp_LoadObservation]",
+							"storedProcedureParameters": {
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_OBSERVATION_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP_CONDITION_STAGING_LOAD",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "EXEC_CONDITION_STAGING",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg].[usp_LoadConditionFromBundle]",
+							"storedProcedureParameters": {
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_CONDITION_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP_CONDITION_SILVER_LOAD",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SP_CONDITION_STAGING_LOAD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[silver].[usp_LoadCondition]",
+							"storedProcedureParameters": {
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_CONDITION_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "LOOKUP_PATIENT_WATERMARK",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "SELECT LastSuccessfulWatermark\nFROM ctl.IngestionWatermark\nWHERE ResourceName = 'Patient';",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "DS_AZURE_SQL_FHIR",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						}
+					},
+					{
+						"name": "LOOKUP_ENCOUNTER_WATERMARK",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "SELECT LastSuccessfulWatermark\nFROM ctl.IngestionWatermark\nWHERE ResourceName = 'Encounter';",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "DS_AZURE_SQL_FHIR",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						}
+					},
+					{
+						"name": "LOOKUP_OBSERVATION_WATERMARK",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "SELECT LastSuccessfulWatermark\nFROM ctl.IngestionWatermark\nWHERE ResourceName = 'Observation';",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "DS_AZURE_SQL_FHIR",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						}
+					},
+					{
+						"name": "LOOKUP_CONDITION_WATERMARK",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "SELECT LastSuccessfulWatermark\nFROM ctl.IngestionWatermark\nWHERE ResourceName = 'Condition';",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "DS_AZURE_SQL_FHIR",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						}
+					},
+					{
+						"name": "SP_UPDATE_PATIENT_WATERMARK",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SP_PATIENT_SILVER_LOAD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[ctl].[usp_UpdateWatermark]",
+							"storedProcedureParameters": {
+								"ResourceName": {
+									"value": "Patient",
+									"type": "String"
+								},
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_PATIENT_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP_UPDATE_ENCOUNTER_WATERMARK",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SP_ENCOUNTER_SILVER_LOAD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[ctl].[usp_UpdateWatermark]",
+							"storedProcedureParameters": {
+								"ResourceName": {
+									"value": "Encounter",
+									"type": "String"
+								},
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_ENCOUNTER_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP_UPDATE_OBSERVATION_WATERMARK",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SP_OBSERVATION_SILVER_LOAD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[ctl].[usp_UpdateWatermark]",
+							"storedProcedureParameters": {
+								"ResourceName": {
+									"value": "Observation",
+									"type": "String"
+								},
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_OBSERVATION_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP_UPDATE_CONDITION_WATERMARK",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SP_CONDITION_SILVER_LOAD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[ctl].[usp_UpdateWatermark]",
+							"storedProcedureParameters": {
+								"ResourceName": {
+									"value": "Condition",
+									"type": "String"
+								},
+								"RunId": {
+									"value": {
+										"value": "@activity('EXEC_CONDITION_INGEST').output.pipelineRunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AZURE_SQL_FHIR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-12T16:20:45Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PL_INGEST_GENERIC')]",
+				"[concat(variables('factoryId'), '/pipelines/PL_LOAD_PATIENT_STAGING')]",
+				"[concat(variables('factoryId'), '/pipelines/PL_LOAD_ENCOUNTER_STAGING')]",
+				"[concat(variables('factoryId'), '/pipelines/PL_LOAD_OBSERVATION_STAGING')]",
+				"[concat(variables('factoryId'), '/pipelines/PL_LOAD_CONDITION_STAGING')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_AZURE_SQL_FHIR')]",
+				"[concat(variables('factoryId'), '/datasets/DS_AZURE_SQL_FHIR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_MASTER_FHIR_ORCHESTRATION_VESRION2')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "LOOKUP_ACTIVE_RESOURCES",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "SELECT\n    ResourceName,\n    ExecutionOrder,\n    BronzeFolder,\n    BaselineFileName,\n    IncrementalFilePrefix,\n    StagingProcedureName,\n    SilverProcedureName\nFROM ctl.ResourceMetadata\nWHERE IsActive = 1\nORDER BY ExecutionOrder;",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "DS_AZURE_SQL_FHIR",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "FEACH_RESOURCE",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LOOKUP_ACTIVE_RESOURCES",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LOOKUP_ACTIVE_RESOURCES').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"batchCount": 4,
+							"activities": [
+								{
+									"name": "LOOKUP_RESOURCE_WATERMARK",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "@concat(\n    'SELECT LastSuccessfulWatermark ',\n    'FROM ctl.IngestionWatermark ',\n    'WHERE ResourceName = ''',\n    item().ResourceName,\n    ''';'\n)",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "DS_AZURE_SQL_FHIR",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								},
+								{
+									"name": "EXEC_RESOURCE_INGEST",
+									"type": "ExecutePipeline",
+									"dependsOn": [
+										{
+											"activity": "LOOKUP_RESOURCE_WATERMARK",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PL_INGEST_GENERIC",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"pResourceName": {
+												"value": "@item().ResourceName",
+												"type": "Expression"
+											},
+											"pWatermark": {
+												"value": "@activity('LOOKUP_RESOURCE_WATERMARK').output.firstRow.LastSuccessfulWatermark",
+												"type": "Expression"
+											}
+										}
+									}
+								},
+								{
+									"name": "EXEC_RESOURCE_STAGING",
+									"type": "ExecutePipeline",
+									"dependsOn": [
+										{
+											"activity": "EXEC_RESOURCE_INGEST",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PL_LOAD_GENERIC_STAGING",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"pFileName": {
+												"value": "@if(\n    empty(activity('LOOKUP_RESOURCE_WATERMARK').output.firstRow.LastSuccessfulWatermark),\n    item().BaselineFileName,\n    concat(\n        item().IncrementalFilePrefix,\n        activity('EXEC_RESOURCE_INGEST').output.pipelineRunId,\n        '.json'\n    )\n)",
+												"type": "Expression"
+											},
+											"pRunId": {
+												"value": "@activity('EXEC_RESOURCE_INGEST').output.pipelineRunId",
+												"type": "Expression"
+											},
+											"pResourceName": {
+												"value": "@item().ResourceName",
+												"type": "Expression"
+											}
+										}
+									}
+								},
+								{
+									"name": "LOOKUP_SILVER_PROCEDURE",
+									"type": "Lookup",
+									"dependsOn": [
+										{
+											"activity": "EXEC_RESOURCE_STAGING",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "@concat(\n    'SELECT SilverProcedureName ',\n    'FROM ctl.ResourceMetadata ',\n    'WHERE ResourceName = ''',\n    item().ResourceName,\n    ''' AND IsActive = 1;'\n)",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "DS_AZURE_SQL_FHIR",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								},
+								{
+									"name": "EXEC_RESOURCE_SILVER_PROCEDURE",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "LOOKUP_SILVER_PROCEDURE",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "LS_AZURE_SQL_FHIR",
+										"type": "LinkedServiceReference"
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "@concat(\n    'DECLARE @RunId VARCHAR(100) = ''',\n    activity('EXEC_RESOURCE_INGEST').output.pipelineRunId,\n    '''; EXEC ',\n    activity('LOOKUP_SILVER_PROCEDURE').output.firstRow.SilverProcedureName,\n    ' @RunId = @RunId;'\n)",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "SP_UPDATE_RESOURCE_WATERMARK",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "EXEC_RESOURCE_SILVER_PROCEDURE",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[ctl].[usp_UpdateWatermark]",
+										"storedProcedureParameters": {
+											"ResourceName": {
+												"value": {
+													"value": "@item().ResourceName",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"RunId": {
+												"value": {
+													"value": "@activity('EXEC_RESOURCE_INGEST').output.pipelineRunId",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_AZURE_SQL_FHIR",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "FHIR_RESOURCE_PROCESSING_FAILED",
+									"type": "Fail",
+									"dependsOn": [
+										{
+											"activity": "LOOKUP_RESOURCE_WATERMARK",
+											"dependencyConditions": [
+												"Failed"
+											]
+										},
+										{
+											"activity": "EXEC_RESOURCE_INGEST",
+											"dependencyConditions": [
+												"Failed"
+											]
+										},
+										{
+											"activity": "EXEC_RESOURCE_STAGING",
+											"dependencyConditions": [
+												"Failed"
+											]
+										},
+										{
+											"activity": "LOOKUP_SILVER_PROCEDURE",
+											"dependencyConditions": [
+												"Failed"
+											]
+										},
+										{
+											"activity": "EXEC_RESOURCE_SILVER_PROCEDURE",
+											"dependencyConditions": [
+												"Failed"
+											]
+										},
+										{
+											"activity": "SP_UPDATE_RESOURCE_WATERMARK",
+											"dependencyConditions": [
+												"Failed"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"message": {
+											"value": "@concat(\n    'FHIR processing failed for resource: ',\n    item().ResourceName,\n    '. Check the failed activity and ADF monitoring output.'\n)",
+											"type": "Expression"
+										},
+										"errorCode": "FHIR_RESOURCE_PROCESSING_FAILED"
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-12T16:54:44Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DS_AZURE_SQL_FHIR')]",
+				"[concat(variables('factoryId'), '/pipelines/PL_INGEST_GENERIC')]",
+				"[concat(variables('factoryId'), '/pipelines/PL_LOAD_GENERIC_STAGING')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_AZURE_SQL_FHIR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_AZURE_SQL_FHIR')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_AZURE_SQL_FHIR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_BLOB_FHIR_JSON')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_FHIR",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"pFileName": {
+						"type": "string"
+					},
+					"pResourceName": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "Json",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@dataset().pFileName",
+							"type": "Expression"
+						},
+						"folderPath": {
+							"value": "@dataset().pResourceName",
+							"type": "Expression"
+						},
+						"fileSystem": "bronze"
+					}
+				},
+				"schema": {}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_FHIR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_FHIR_CONDITION')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FHIR_REST",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "RestResource",
+				"typeProperties": {
+					"relativeUrl": "Condition?_count=10"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FHIR_REST')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_FHIR_ENCOUNTER')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FHIR_REST",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"pWatermark": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "RestResource",
+				"typeProperties": {
+					"relativeUrl": {
+						"value": "@if(\n    empty(dataset().pWatermark),\n    'Encounter?_count=10',\n    concat(\n        'Encounter?_count=10&_lastUpdated=ge',\n        uriComponent(dataset().pWatermark)\n    )\n)",
+						"type": "Expression"
+					}
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FHIR_REST')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_FHIR_MISSING_PATIENTS')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FHIR_REST",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "RestResource",
+				"typeProperties": {
+					"relativeUrl": "Patient?_id=14926,nhanes-112200"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FHIR_REST')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_FHIR_OBSERVATION')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FHIR_REST",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "RestResource",
+				"typeProperties": {
+					"relativeUrl": "Observation?_count=10"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FHIR_REST')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_FHIR_PATIENT')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FHIR_REST",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"pResourceName": {
+						"type": "string"
+					},
+					"pWatermark": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "RestResource",
+				"typeProperties": {
+					"relativeUrl": {
+						"value": "@if(\n    empty(dataset().pWatermark),\n    concat(dataset().pResourceName,'?_count=10'),\n    concat(dataset().pResourceName,'?_count=10&_lastUpdated=ge',dataset().pWatermark)\n)",
+						"type": "Expression"
+					}
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FHIR_REST')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_SQL_CONDITION_BUNDLE')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg",
+					"table": "ConditionBundle"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_AZURE_SQL_FHIR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_SQL_ENCOUNTER_BUNDLE')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "BundleStageId",
+						"type": "bigint",
+						"precision": 19
+					},
+					{
+						"name": "RawBundleJson",
+						"type": "nvarchar"
+					},
+					{
+						"name": "IngestedAt",
+						"type": "datetime2",
+						"scale": 7
+					}
+				],
+				"typeProperties": {
+					"schema": "stg",
+					"table": "EncounterBundle"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_AZURE_SQL_FHIR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_SQL_FHIR_BUNDLE_GENERIC')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"pSchemaName": {
+						"type": "string"
+					},
+					"pTableName": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": {
+						"value": "@dataset().pSchemaName",
+						"type": "Expression"
+					},
+					"table": {
+						"value": "@dataset().pTableName",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_AZURE_SQL_FHIR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_SQL_OBSERVATION_BUNDLE')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "BundleStageId",
+						"type": "bigint",
+						"precision": 19
+					},
+					{
+						"name": "RawBundleJson",
+						"type": "nvarchar"
+					},
+					{
+						"name": "IngestedAt",
+						"type": "datetime2",
+						"scale": 7
+					}
+				],
+				"typeProperties": {
+					"schema": "stg",
+					"table": "ObservationBundle"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_AZURE_SQL_FHIR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_SQL_PATIENT_BUNDLE')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "PatientId",
+						"type": "varchar"
+					},
+					{
+						"name": "VersionId",
+						"type": "varchar"
+					},
+					{
+						"name": "SourceLastUpdated",
+						"type": "datetimeoffset",
+						"scale": 7
+					},
+					{
+						"name": "RawJson",
+						"type": "nvarchar"
+					},
+					{
+						"name": "IngestedAt",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "RunId",
+						"type": "varchar"
+					},
+					{
+						"name": "PatientStageId",
+						"type": "bigint",
+						"precision": 19
+					}
+				],
+				"typeProperties": {
+					"schema": "stg",
+					"table": "PatientBundle"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_AZURE_SQL_FHIR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_SQL_PATIENT_MISSING_BUNDLE')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_AZURE_SQL_FHIR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "BundleStageId",
+						"type": "bigint",
+						"precision": 19
+					},
+					{
+						"name": "RawBundleJson",
+						"type": "nvarchar"
+					},
+					{
+						"name": "IngestedAt",
+						"type": "datetime2",
+						"scale": 7
+					}
+				],
+				"typeProperties": {
+					"schema": "stg",
+					"table": "PatientBundle"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_AZURE_SQL_FHIR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_ADLS_FHIR')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('LS_ADLS_FHIR_properties_typeProperties_url')]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_AZURE_SQL_FHIR')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureSqlDatabase",
+				"typeProperties": {
+					"server": "[parameters('LS_AZURE_SQL_FHIR_properties_typeProperties_server')]",
+					"database": "[parameters('LS_AZURE_SQL_FHIR_properties_typeProperties_database')]",
+					"encrypt": "mandatory",
+					"trustServerCertificate": false,
+					"authenticationType": "SQL",
+					"userName": "[parameters('LS_AZURE_SQL_FHIR_properties_typeProperties_userName')]",
+					"password": {
+						"type": "SecureString",
+						"value": "[parameters('LS_AZURE_SQL_FHIR_password')]"
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_FHIR_REST')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "RestService",
+				"typeProperties": {
+					"url": "[parameters('LS_FHIR_REST_properties_typeProperties_url')]",
+					"enableServerCertificateValidation": true,
+					"authenticationType": "Anonymous"
+				}
+			},
+			"dependsOn": []
+		}
+	]
+}
